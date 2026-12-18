@@ -97,4 +97,3 @@ $$;
 
 revoke execute on function public.current_user_has_allowed_email() from public, anon;
 grant execute on function public.current_user_has_allowed_email() to authenticated;
-v
