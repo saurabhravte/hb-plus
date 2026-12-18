@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "HBPLUS",
+    "slug": "hbplus-auth",
+    "version": "1.0.0",
+    "scheme": "hbplus",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF8F4",
+      "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#0A0A0A" }
+    },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "fit.hbplus.auth" },
+    "android": {
+      "package": "fit.hbplus.auth",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0A0A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "name": "HBPLUS",
+      "themeColor": "#FAF8F4"
+    },
+    "plugins": ["expo-router", "expo-web-browser", "expo-secure-store", "expo-font"],
+    "experiments": { "typedRoutes": true }
+  }
+}
