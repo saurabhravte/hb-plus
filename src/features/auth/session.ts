@@ -3,7 +3,7 @@ import { env } from '@/config/env';
 import { supabase } from '@/lib/supabase';
 
 /**
- * Email + password sign-in, used only by the demo accounts in the README.
+ * Email + password sign-in, used only by the demo accounts for reviewers.
  * The same domain rule applies before anything is sent.
  */
 export async function signInWithEmail(email: string, password: string): Promise<void> {

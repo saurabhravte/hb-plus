@@ -2,7 +2,11 @@ import { createContext } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import type { AppError, Profile } from '@/core';
 
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+/**
+ * 'error': a saved session exists but could not be checked (e.g. no internet).
+ * The session is kept, and the guards offer Try again / Log out.
+ */
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -18,6 +22,8 @@ export interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   setError: (error: AppError | null) => void;
+  /** Check the saved session again (after a network error). */
+  retry: () => Promise<void>;
   /** Replace the cached profile after a successful update. */
   setProfile: (profile: Profile) => void;
 }

@@ -5,4 +5,3 @@ bun.lock
 supabase/.temp
 supabase/config.jsonc
 supabase/README.md
-docs/SETUP_GUIDE.md

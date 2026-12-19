@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { AppError, isAllowedEmail, toAppError, type Profile } from '@/core';
 import { env } from '@/config/env';
@@ -22,6 +23,8 @@ const SIGNED_OUT: AuthState = { status: 'unauthenticated', session: null, profil
  *   1. the email domain is allowed (core rule),
  *   2. the profile row is readable (RLS re-checks the domain on the server),
  *   3. otherwise the session is ended immediately and an AppError is shown.
+ * A temporary failure (no internet, server hiccup) does NOT end the session:
+ * the status becomes 'error' and the user can try again.
  * While signed in, the user's own profile is kept live via Realtime (e.g. an
  * admin promoting them shows the Users section without a reload).
  */
@@ -78,11 +81,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({ status: 'authenticated', session, profile });
       } catch (err) {
         if (run !== runId.current) return;
-        await rejectSession(toAppError(err));
+        const appError = toAppError(err);
+        if (appError.code === 'NETWORK' || appError.code === 'UNKNOWN') {
+          // Offline or a temporary server problem: keep the saved session.
+          setError(appError);
+          setState({ status: 'error', session, profile: null });
+          return;
+        }
+        await rejectSession(appError);
       }
     },
     [rejectSession],
   );
+
+  const retry = useCallback(async () => {
+    setError(null);
+    setState((prev) => ({ ...prev, status: 'loading' }));
+    const { data } = await supabase.auth.getSession();
+    await handleSession(data.session);
+  }, [handleSession]);
+
+  // Web: coming back from Google with the browser's Back button restores the
+  // page from the back/forward cache, with the button still "waiting". Reset it.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(null);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -162,9 +190,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithEmail,
       signOut,
       setError,
+      retry,
       setProfile,
     }),
-    [state, error, pending, isSigningOut, signInWithGoogle, signInWithEmail, signOut, setProfile],
+    [
+      state,
+      error,
+      pending,
+      isSigningOut,
+      signInWithGoogle,
+      signInWithEmail,
+      signOut,
+      retry,
+      setProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

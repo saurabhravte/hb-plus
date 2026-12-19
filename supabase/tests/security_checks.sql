@@ -37,15 +37,23 @@ select pg_temp.check(public.hook_before_user_created('{"user":{"email":"a@gmail.
   'hook rejects malformed email');
 
 -- 2. Profiles come from the auth user (what Google sends) ----------------------
-insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
-  ('00000000-0000-0000-0000-00000000000a', 'admin@hbplus.fit', '{"full_name":"Ada Admin"}', '{"provider":"google"}'),
+insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data, email_confirmed_at) values
+  ('00000000-0000-0000-0000-00000000000a', 'admin@hbplus.fit', '{"full_name":"Ada Admin"}', '{"provider":"google"}', now()),
   ('00000000-0000-0000-0000-00000000000b', 'user@hbplus.fit',
-   '{"name":"Uma User","picture":"https://lh3.googleusercontent.com/u.png"}', '{"provider":"google"}'),
-  ('00000000-0000-0000-0000-00000000000d', 'demo.user@hbplus.fit', '{}', '{"provider":"email"}');
+   '{"name":"Uma User","picture":"https://lh3.googleusercontent.com/u.png"}', '{"provider":"google"}', now()),
+  ('00000000-0000-0000-0000-00000000000d', 'demo.user@hbplus.fit', '{}', '{"provider":"email"}', now()),
+  -- a stranger signing up with someone else's address: never confirmed
+  ('00000000-0000-0000-0000-00000000000e', 'ceo@hbplus.fit', '{"full_name":"Fake CEO"}', '{"provider":"email"}', null);
 update public.profiles set role = 'admin' where email = 'admin@hbplus.fit';
 update public.profiles set is_demo = true where email = 'demo.user@hbplus.fit';
 
-select pg_temp.check((select count(*) from public.profiles) = 3, 'trigger creates one profile per user');
+select pg_temp.check((select count(*) from public.profiles) = 3, 'trigger creates one profile per confirmed user');
+select pg_temp.check(not exists (select 1 from public.profiles where email = 'ceo@hbplus.fit'),
+  'unconfirmed email sign-up gets no profile (not counted, not listed)');
+update auth.users set email_confirmed_at = now() where email = 'ceo@hbplus.fit';
+select pg_temp.check(exists (select 1 from public.profiles where email = 'ceo@hbplus.fit'),
+  'confirming the email creates the profile');
+delete from public.profiles where email = 'ceo@hbplus.fit';
 select pg_temp.check(
   (select full_name = 'Uma User' and avatar_url like 'https://lh3.%' and provider = 'google' and role = 'user'
    from public.profiles where email = 'user@hbplus.fit'),

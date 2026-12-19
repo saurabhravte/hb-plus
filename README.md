@@ -8,18 +8,19 @@ After signing in, users reach a protected **Dashboard** with their profile, sess
 
 |                  |                                                                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Live web app** | `https://<your-site>.netlify.app` ← add after deploying                                                                                |
-| **Demo video**   | `<Loom link>` ← optional: Gmail rejected → demo admin → promote a user → web + emulator                                                |
+| **Live web app** | `https://<your-site>.netlify.app`                                                                               |
 | **Stack**        | Expo SDK 58 · Expo Router · React Native 0.88 + React Native for Web · TypeScript (strict) · Supabase (Auth, Postgres, Realtime) · bun |
 
 ## Demo access (for reviewers)
 
 You need an `@hbplus.fit` account to sign in with Google, so two demo accounts are provided. On the login screen, choose **Sign in with email**:
 
-| Role  | Email                   | Password                |
-| ----- | ----------------------- | ----------------------- |
-| Admin | `demo.admin@hbplus.fit` | `<DEMO_ADMIN_PASSWORD>` |
-| User  | `demo.user@hbplus.fit`  | `<DEMO_USER_PASSWORD>`  |
+| Role  | Email                   | Password
+| ----- | ----------------------- | -----------------------
+| Admin | `demo.admin@hbplus.fit` | Tk7mRv2qLx9B
+| User  | `demo.user@hbplus.fit`  | hN4wZc8Ypd3E
+
+The passwords are **not in this repository**. They are sent privately with the submission, because anyone with the admin password could see members' names and emails and change roles. See [Demo account safety](#demo-account-safety).
 
 Things to try:
 
@@ -110,10 +111,10 @@ hbplus-auth/
 │   ├── theme/            ThemeProvider · fonts · theme controls
 │   └── config/           env (checked at start-up)
 ├── tests/                bun test: domain rule, errors, dashboard logic, formatters
-├── supabase/             config, 5 migrations, 38 database security checks
+├── supabase/             config, 6 migrations, 40 database security checks
 ├── scripts/              create-demo-users.ts (runs on your machine with the secret key)
 ├── assets/               app icons, Manrope font files
-├── docs/                 SETUP_GUIDE.md · PLAN.md · screenshots
+├── docs/                 PLAN.md · screenshots
 └── netlify.toml · .github/workflows/ci.yml
 ```
 
@@ -193,7 +194,21 @@ Details that matter:
 | Data protection      | Row Level Security on every table; activity rows are written only by database triggers                                              |
 | Secrets              | Only the publishable key ships in the app. The secret key is used only by the local demo-account script                             |
 
-`supabase/tests/security_checks.sql` proves this with **38 checks**, including hook rejections, own-row isolation, blocked role escalation, users unable to fake sign-ins, other domains reading nothing, the anon lock-out and the Realtime publication. CI runs them on real Postgres.
+`supabase/tests/security_checks.sql` proves this with **40 checks**, including hook rejections, unconfirmed email sign-ups getting no profile, own-row isolation, blocked role escalation, users unable to fake sign-ins, other domains reading nothing, the anon lock-out and the Realtime publication. CI runs them on real Postgres.
+
+## Demo account safety
+
+The demo admin is a real admin, so its password is treated like any other secret:
+
+- **Not public.** The passwords live only in the local `.env` used by `bun run demo:users` and are shared privately with the reviewer.
+- **Limited by the database.** Demo roles can't be changed, admins can't remove their own admin role, and nobody can edit another person's name.
+- **Easy to rotate or remove.** Put new passwords in `.env` and run `bun run demo:users` again, or delete the two accounts in Supabase → Authentication → Users once the review is over.
+- **For a real deployment:** no shared admin account at all. The first admin is promoted with one SQL statement (see [Roles](#roles)), and everyone else signs in with their own Google account.
+
+## Known limits and how they were checked
+
+- **The Gmail message depends on Supabase passing the hook's text back** in the redirect (`?error_description=…`). The app matches the key phrases of that message in the query string or the hash, URL-encoded or not, and unit tests cover real-looking redirect URLs. The final proof is a manual test: sign in with a real `@gmail.com` account on the deployed site.
+- **No internet at start-up** doesn't log anyone out: the saved session is kept, and the app shows _Try again_ and _Log out_.
 
 ## Error handling
 
@@ -223,8 +238,6 @@ How each layer uses it:
 - **Layout:** `useResponsiveLayout()` combines `useSafeAreaInsets()` with the window size, for notches, home indicators, tablets and wide browsers.
 
 ## Setup
-
-> **First time?** [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md) walks you through everything step by step, from installing the tools to deploying, with every file and commit. Below is the short version.
 
 ### Prerequisites
 
@@ -290,17 +303,3 @@ bun run typecheck && bun test && bun run format:check
 
 > Free Supabase projects pause after about a week without activity. Open the app before you submit.
 
-## Decisions and trade-offs
-
-- **Expo + React Native for Web**, as the brief asks: one codebase. Platform files only where behaviour must differ (OAuth redirect, token storage, navigation shell).
-- **Supabase:** the auth hook, Row Level Security, triggers and Realtime keep the security next to the data. The migrations rebuild the whole backend from the repo.
-- **Real data only:** activity comes from database triggers, team numbers from a counts-only function, so users see team activity without seeing anyone's personal details.
-- **Email sign-in for the demo accounts only:** reviewers can test both roles without an `@hbplus.fit` Google account. New email sign-ups must confirm an inbox on the allowed domain, so nobody else can create one.
-- **Login button:** uses a neutral sign-in icon. A production app should use Google's official branded button.
-
-## What I'd do next
-
-- Native Google sign-in on mobile (Google's account picker, no browser sheet) through an EAS development build.
-- httpOnly-cookie sessions on web via an edge function.
-- An audit log of role changes.
-- End-to-end tests: Playwright for web, Maestro for mobile.

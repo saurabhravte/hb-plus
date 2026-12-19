@@ -25,7 +25,7 @@ const OPTIONS: { value: ThemePreference; label: string; icon: IconName }[] = [
   { value: 'system', label: 'System', icon: 'phone-portrait-outline' },
 ];
 
-/** Three selectable cards (onboarding and settings), same as web. */
+/** Three selectable cards for Settings: light, dark, or follow the device. */
 export function ThemePicker() {
   const { preference, setPreference, colors } = useTheme();
   return (

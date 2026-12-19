@@ -19,6 +19,18 @@ const NETWORK_PATTERNS = [
   'fetch failed',
 ];
 
+/**
+ * The database hook rejects other domains with DOMAIN_RESTRICTED_MESSAGE.
+ * Supabase passes that text back (URL-encoded, sometimes reworded), so match
+ * on its key phrases rather than the exact sentence.
+ */
+const DOMAIN_PATTERNS = ['access restricted', 'official domain', 'domain is not allowed'];
+
+export function isDomainRestrictionText(text: string | null | undefined): boolean {
+  const value = (text ?? '').toLowerCase();
+  return DOMAIN_PATTERNS.some((pattern) => value.includes(pattern));
+}
+
 /** Picks an error code for any thrown value (Supabase auth, PostgREST, fetch, plain Error). */
 export function classifyError(error: unknown): ErrorCode {
   if (isAppError(error)) return error.code;
@@ -29,9 +41,7 @@ export function classifyError(error: unknown): ErrorCode {
   const httpStatus = typeof status === 'number' ? status : null;
 
   if (NETWORK_PATTERNS.some((pattern) => text.includes(pattern))) return 'NETWORK';
-  if (text.includes('access restricted') || text.includes('official domain')) {
-    return 'AUTH_DOMAIN_RESTRICTED';
-  }
+  if (isDomainRestrictionText(text)) return 'AUTH_DOMAIN_RESTRICTED';
 
   // Supabase Auth errors
   if (typeof name === 'string' && name.startsWith('Auth')) {
@@ -71,7 +81,7 @@ export function oauthRedirectError(
 ): AppError | null {
   if (!error && !description) return null;
   const text = `${error ?? ''} ${description ?? ''}`.toLowerCase();
-  if (text.includes('access restricted') || text.includes('official domain')) {
+  if (isDomainRestrictionText(text)) {
     return new AppError('AUTH_DOMAIN_RESTRICTED', { cause: description });
   }
   if (text.includes('access_denied') || text.includes('cancel')) {

@@ -4,6 +4,7 @@ import {
   DOMAIN_RESTRICTED_MESSAGE,
   classifyError,
   oauthRedirectError,
+  readOAuthRedirect,
   reportError,
   setErrorReporter,
   toAppError,
@@ -27,7 +28,7 @@ describe('classifyError', () => {
   it.each([
     [new TypeError('Failed to fetch'), 'NETWORK'],
     [new TypeError('Network request failed'), 'NETWORK'],
-    [{ code: '42501', message: 'permission denied for table orders' }, 'PERMISSION_DENIED'],
+    [{ code: '42501', message: 'permission denied for table profiles' }, 'PERMISSION_DENIED'],
     [
       { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' },
       'NOT_FOUND',
@@ -50,12 +51,12 @@ describe('classifyError', () => {
 
 describe('toAppError', () => {
   it('keeps the original error for logs but a safe message for users', () => {
-    const raw = { code: '42501', message: 'permission denied for table orders' };
-    const error = toAppError(raw, { screen: 'orders' });
+    const raw = { code: '42501', message: 'permission denied for table profiles' };
+    const error = toAppError(raw, { screen: 'users' });
     expect(error.code).toBe('PERMISSION_DENIED');
     expect(error.message).not.toContain('table');
     expect(error.original).toBe(raw);
-    expect(error.context).toEqual({ screen: 'orders' });
+    expect(error.context).toEqual({ screen: 'users' });
   });
 
   it('passes AppErrors through unchanged', () => {
@@ -72,6 +73,26 @@ describe('oauthRedirectError', () => {
     );
     expect(error?.code).toBe('AUTH_DOMAIN_RESTRICTED');
     expect(error?.message).toBe(DOMAIN_RESTRICTED_MESSAGE);
+  });
+
+  it('reads the rejection from a real-looking Supabase redirect (query or hash, URL-encoded)', () => {
+    const urls = [
+      'https://hbplus.netlify.app/auth/callback?error=server_error&error_code=unexpected_failure&error_description=Access+restricted.+Please+login+using+your+official+domain+email.',
+      'https://hbplus.netlify.app/auth/callback#error=access_denied&error_description=Access%20restricted.%20Please%20login%20using%20your%20official%20domain%20email.',
+      'hbplus://auth/callback?error=server_error&error_description=Access+restricted%3A+the+email+domain+is+not+allowed',
+    ];
+    for (const url of urls) {
+      const { error, errorDescription } = readOAuthRedirect(url);
+      const appError = oauthRedirectError(error, errorDescription);
+      expect(appError?.code).toBe('AUTH_DOMAIN_RESTRICTED');
+      expect(appError?.message).toBe(DOMAIN_RESTRICTED_MESSAGE);
+    }
+  });
+
+  it('shows a generic failure for other errors', () => {
+    expect(oauthRedirectError('server_error', 'Unable to exchange external code')?.code).toBe(
+      'AUTH_FAILED',
+    );
   });
 
   it('detects cancellation', () => {

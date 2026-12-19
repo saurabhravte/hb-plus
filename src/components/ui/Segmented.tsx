@@ -10,7 +10,7 @@ interface SegmentedProps<T extends string | number> {
   label: string;
 }
 
-/** Same toggle group as the web app (periods, status filters). Scrolls if it overflows. */
+/** A small toggle group (e.g. the role filter on the Users page). Scrolls if it overflows. */
 export function Segmented<T extends string | number>({
   value,
   options,

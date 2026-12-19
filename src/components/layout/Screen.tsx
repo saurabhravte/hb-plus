@@ -9,7 +9,7 @@ interface ScreenProps {
   header?: ReactNode;
   /** Bottom tabs already reserve the home-indicator area. */
   insideTabs?: boolean;
-  /** Vertically centre short content (login, onboarding). */
+  /** Vertically centre short content (login, session problems). */
   centered?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;

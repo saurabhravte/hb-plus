@@ -140,7 +140,7 @@ export function LoginScreen() {
                 onPress={() => void signInWithEmail(email, password)}
               />
               <Text size="xs" tone="muted" style={{ textAlign: 'center' }}>
-                For the demo accounts listed in the README.
+                For the demo accounts shared with reviewers.
               </Text>
             </View>
           )}

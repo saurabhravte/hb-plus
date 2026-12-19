@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 /**
  * NATIVE storage (iOS Keychain / Android Keystore). The web version is storage.web.ts.
- * Used for the Supabase session and small preferences (theme, welcome seen).
+ * Used for the Supabase session and small preferences (theme).
  *
  * Why not AsyncStorage? It is unencrypted, so tokens would sit in plain text.
  * Why chunks? SecureStore warns above ~2 KB per value and a Supabase session
