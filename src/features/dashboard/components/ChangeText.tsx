@@ -3,31 +3,24 @@ import { formatChange } from '@/core';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 
-/** "+4.0% vs prev. period". Up = blue, down = foreground (same rule as web). */
-export function ChangeText({
-  change,
-  invert = false,
-}: {
-  change: number | null;
-  invert?: boolean;
-}) {
+/** "+20.0% vs previous 7 days". Up = blue, down = foreground. */
+export function ChangeText({ change }: { change: number | null }) {
   if (change === null) {
     return (
       <Text size="xs" tone="muted">
-        No previous data
+        No activity the week before
       </Text>
     );
   }
   const up = change >= 0;
-  const good = invert ? !up : up;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <Icon name={up ? 'arrow-up' : 'arrow-down'} size={12} tone={good ? 'primary' : 'default'} />
-      <Text size="xs" weight="semibold" tone={good ? 'primary' : 'default'}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+      <Icon name={up ? 'arrow-up' : 'arrow-down'} size={12} tone={up ? 'primary' : 'default'} />
+      <Text size="xs" weight="semibold" tone={up ? 'primary' : 'default'}>
         {formatChange(change)}
       </Text>
       <Text size="xs" tone="muted">
-        vs prev. period
+        vs previous 7 days
       </Text>
     </View>
   );

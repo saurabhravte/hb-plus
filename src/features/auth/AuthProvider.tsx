@@ -23,7 +23,7 @@ const SIGNED_OUT: AuthState = { status: 'unauthenticated', session: null, profil
  *   2. the profile row is readable (RLS re-checks the domain on the server),
  *   3. otherwise the session is ended immediately and an AppError is shown.
  * While signed in, the user's own profile is kept live via Realtime (e.g. an
- * admin promoting them shows the Team section without a reload).
+ * admin promoting them shows the Users section without a reload).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
@@ -100,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [handleSession]);
 
-  // Live updates to the signed-in user's own profile (role, name, department).
+  // Live updates to the signed-in user's own profile (role, name, sign-in count).
   const profileId = state.status === 'authenticated' ? state.profile?.id : undefined;
   useEffect(() => {
     if (!profileId) return;

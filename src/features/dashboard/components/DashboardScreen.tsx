@@ -11,8 +11,7 @@ interface DashboardScreenProps {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
-  back?: boolean;
-  /** Skip the orders loading/error gate (screens with their own data). */
+  /** Skip the dashboard loading/error gate (screens that need only the profile). */
   ungated?: boolean;
   children: ReactNode;
 }
@@ -22,7 +21,6 @@ export function DashboardScreen({
   title,
   subtitle,
   actions,
-  back,
   ungated,
   children,
 }: DashboardScreenProps) {
@@ -34,7 +32,6 @@ export function DashboardScreen({
         <PageHeader
           title={title}
           subtitle={subtitle}
-          back={back}
           actions={
             <>
               {actions}

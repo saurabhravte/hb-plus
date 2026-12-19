@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Platform, View } from 'react-native';
-import { router } from 'expo-router';
+import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { useShell } from '@/features/shell/shell-context';
@@ -10,15 +9,12 @@ interface PageHeaderProps {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
-  /** Show a back button (native only; web has the sidebar). */
-  back?: boolean;
 }
 
 /** Page title + subtitle + actions, on every platform. */
-export function PageHeader({ title, subtitle, actions, back = false }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   const { insets, gutter, isWide } = useResponsiveLayout();
   const { openMenu } = useShell();
-  const showBack = back && Platform.OS !== 'web';
 
   return (
     <View
@@ -40,15 +36,6 @@ export function PageHeader({ title, subtitle, actions, back = false }: PageHeade
           icon="menu"
           accessibilityLabel="Open menu"
           onPress={openMenu}
-        />
-      )}
-      {showBack && (
-        <Button
-          variant="outline"
-          size="icon"
-          icon="chevron-back"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
         />
       )}
       <View style={{ flex: 1, minWidth: 140 }}>

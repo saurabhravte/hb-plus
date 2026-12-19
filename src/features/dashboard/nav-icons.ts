@@ -1,14 +1,9 @@
 import type { NavId } from '@/core';
 import type { IconName } from '@/components/ui/Icon';
 
-/** Vector icons for each dashboard section (web maps the same ids to Heroicons). */
+/** Vector icons (Ionicons) for each dashboard section, used by the sidebar and the tabs. */
 export const NAV_ICONS: Record<NavId, { outline: IconName; filled: IconName }> = {
   overview: { outline: 'grid-outline', filled: 'grid' },
-  orders: { outline: 'bag-handle-outline', filled: 'bag-handle' },
-  customers: { outline: 'people-outline', filled: 'people' },
-  analytics: { outline: 'bar-chart-outline', filled: 'bar-chart' },
-  campaigns: { outline: 'megaphone-outline', filled: 'megaphone' },
-  integrations: { outline: 'extension-puzzle-outline', filled: 'extension-puzzle' },
-  team: { outline: 'shield-checkmark-outline', filled: 'shield-checkmark' },
+  users: { outline: 'people-outline', filled: 'people' },
   settings: { outline: 'settings-outline', filled: 'settings' },
 };

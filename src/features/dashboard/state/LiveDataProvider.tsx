@@ -1,104 +1,92 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { reportError, type AppError, type PeriodDays } from '@/core';
-import { listOrders } from '@/features/orders/orders.service';
-import { listCountries, listDepartments } from '@/features/reference/reference.service';
-import { listCampaigns, listIntegrations } from '@/features/workspace/workspace.service';
-import { subscribeToTables, type LiveTable } from '@/lib/realtime';
+import { AppState } from 'react-native';
+import {
+  deviceTimeZone,
+  isAdmin,
+  reportError,
+  type AppError,
+  type Profile,
+  type SignInEvent,
+  type WorkspaceStats,
+} from '@/core';
+import { fetchWorkspaceStats, listRecentSignIns } from '@/features/activity/activity.service';
+import { useAuth } from '@/features/auth/useAuth';
+import { listProfiles } from '@/features/profile/profile.service';
+import { subscribeToTables } from '@/lib/realtime';
 import { LiveDataContext, type LiveData } from './dashboard-context';
 
-type Collections = Pick<
-  LiveData,
-  'orders' | 'campaigns' | 'integrations' | 'countries' | 'departments'
->;
-
-const EMPTY: Collections = {
-  orders: [],
-  campaigns: [],
-  integrations: [],
-  countries: [],
-  departments: [],
-};
-
-/** Which collection to refetch when a table changes. */
-const AFFECTS: Record<LiveTable, 'orders' | 'workspace' | null> = {
-  orders: 'orders',
-  customers: 'orders',
-  products: 'orders',
-  campaigns: 'workspace',
-  integrations: 'workspace',
-  profiles: null,
-};
+/** Team counts include other people's sign-ins, which Realtime only sends to admins. */
+const REFRESH_EVERY_MS = 30_000;
 
 /**
- * Loads every dashboard collection from Supabase once, then keeps it current
- * with Realtime: any insert/update/delete on the store tables triggers a
- * (debounced) refetch, so every screen on every device updates live.
- * Nothing on the dashboard is hard-coded.
+ * Loads the dashboard data from Supabase and keeps it current:
+ *  - Realtime: any change to profiles or sign-ins you can see reloads at once
+ *    (debounced), so a new sign-in or role change shows up live;
+ *  - every 30 s and whenever the app comes back to the foreground, for the
+ *    team-wide counts.
+ * Nothing on the dashboard is hard-coded or sample data.
  */
 export function LiveDataProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<Collections>(EMPTY);
+  const { profile } = useAuth();
+  const admin = isAdmin(profile);
+  const [stats, setStats] = useState<WorkspaceStats | null>(null);
+  const [recent, setRecent] = useState<SignInEvent[]>([]);
+  const [members, setMembers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [isLive, setIsLive] = useState(false);
-  const [period, setPeriod] = useState<PeriodDays>(7);
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const run = useCallback(async (part: 'all' | 'orders' | 'workspace') => {
+  const load = useCallback(async () => {
     try {
-      if (part === 'orders') {
-        const orders = await listOrders();
-        setData((prev) => ({ ...prev, orders }));
-      } else if (part === 'workspace') {
-        const [campaigns, integrations] = await Promise.all([listCampaigns(), listIntegrations()]);
-        setData((prev) => ({ ...prev, campaigns, integrations }));
-      } else {
-        const [orders, campaigns, integrations, countries, departments] = await Promise.all([
-          listOrders(),
-          listCampaigns(),
-          listIntegrations(),
-          listCountries(),
-          listDepartments(),
-        ]);
-        setData({ orders, campaigns, integrations, countries, departments });
-      }
+      const [nextStats, nextRecent, nextMembers] = await Promise.all([
+        fetchWorkspaceStats(deviceTimeZone()),
+        listRecentSignIns(6),
+        admin ? listProfiles() : Promise.resolve<Profile[]>([]),
+      ]);
+      setStats(nextStats);
+      setRecent(nextRecent);
+      setMembers(nextMembers);
       setError(null);
       setUpdatedAt(Date.now());
     } catch (err) {
-      setError(reportError(err, { op: `liveData.${part}` }));
+      setError(reportError(err, { op: 'liveData.load' }));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
-    void run('all');
-    const pending = timers.current;
+    void load();
     const unsubscribe = subscribeToTables({
-      channel: 'store-live',
-      tables: ['orders', 'customers', 'products', 'campaigns', 'integrations'],
+      channel: `dashboard-live-${admin ? 'admin' : 'user'}`,
+      tables: ['profiles', 'sign_in_events'],
       onStatus: setIsLive,
-      onChange: (table) => {
-        const part = AFFECTS[table];
-        if (!part) return;
-        // Bursts (e.g. the simulation inserting and settling) cause one refetch.
-        clearTimeout(pending[part]);
-        pending[part] = setTimeout(() => void run(part), 400);
+      onChange: () => {
+        clearTimeout(debounce.current);
+        debounce.current = setTimeout(() => void load(), 400);
       },
+    });
+    const interval = setInterval(() => void load(), REFRESH_EVERY_MS);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
     });
     return () => {
       unsubscribe();
-      Object.values(pending).forEach(clearTimeout);
+      clearInterval(interval);
+      clearTimeout(debounce.current);
+      appState.remove();
     };
-  }, [run]);
+  }, [load, admin]);
 
   const reload = useCallback(() => {
-    void run('all');
-  }, [run]);
+    void load();
+  }, [load]);
 
   const value = useMemo<LiveData>(
-    () => ({ ...data, loading, error, updatedAt, isLive, reload, period, setPeriod }),
-    [data, loading, error, updatedAt, isLive, reload, period],
+    () => ({ stats, recent, members, loading, error, updatedAt, isLive, reload }),
+    [stats, recent, members, loading, error, updatedAt, isLive, reload],
   );
 
   return <LiveDataContext.Provider value={value}>{children}</LiveDataContext.Provider>;

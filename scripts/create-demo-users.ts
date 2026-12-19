@@ -19,7 +19,6 @@ interface DemoAccount {
   email: string;
   fullName: string;
   role: 'admin' | 'user';
-  department: string;
   passwordVar: 'DEMO_ADMIN_PASSWORD' | 'DEMO_USER_PASSWORD';
 }
 
@@ -28,14 +27,12 @@ const ACCOUNTS: DemoAccount[] = [
     email: 'demo.admin@hbplus.fit',
     fullName: 'Demo Admin',
     role: 'admin',
-    department: 'Operations',
     passwordVar: 'DEMO_ADMIN_PASSWORD',
   },
   {
     email: 'demo.user@hbplus.fit',
     fullName: 'Demo User',
     role: 'user',
-    department: 'Marketing',
     passwordVar: 'DEMO_USER_PASSWORD',
   },
 ];
@@ -87,21 +84,15 @@ async function upsertAccount(account: DemoAccount): Promise<void> {
     userId = data.user.id;
   }
 
-  const { data: department } = await admin
-    .from('departments')
-    .select('id')
-    .eq('name', account.department)
-    .maybeSingle();
-
-  const { error: profileError } = await admin
-    .from('profiles')
-    .update({
-      full_name: account.fullName,
-      role: account.role,
-      is_demo: true,
-      department_id: department?.id ?? null,
-    })
-    .eq('id', userId);
+  // The database trigger creates the profile; the secret key may set role and is_demo.
+  const { error: profileError } = await admin.from('profiles').upsert({
+    id: userId,
+    email: account.email,
+    full_name: account.fullName,
+    provider: 'email',
+    role: account.role,
+    is_demo: true,
+  });
   if (profileError) throw profileError;
 
   console.log(`✓ ${account.email} (${account.role})`);

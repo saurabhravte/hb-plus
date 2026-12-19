@@ -1,36 +1,24 @@
-import { Pressable, View } from 'react-native';
-import { router, type Href } from 'expo-router';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 import { radius } from '@/core';
-import { DotColumns, type DotColumn } from '@/components/charts/DotColumns';
 import { Card } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/theme-context';
-import { ChangeText } from './ChangeText';
 
 interface StatCardProps {
   label: string;
   value: string;
-  change: number | null;
   icon: IconName;
-  columns: readonly DotColumn[];
-  href?: Href;
-  invertChange?: boolean;
+  /** A line under the number: a hint, or a <ChangeText />. */
+  footer?: ReactNode;
 }
 
-/** Key number + trend + mini dot chart (same card as web). */
-export function StatCard({
-  label,
-  value,
-  change,
-  icon,
-  columns,
-  href,
-  invertChange,
-}: StatCardProps) {
+/** One key number from the database, with an icon and a short footer. */
+export function StatCard({ label, value, icon, footer }: StatCardProps) {
   const { colors } = useTheme();
   return (
-    <Card style={{ flex: 1 }}>
+    <Card style={{ flexGrow: 1, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View
           style={{
@@ -44,42 +32,25 @@ export function StatCard({
         >
           <Icon name={icon} size={15} tone="primary" />
         </View>
-        <Text size="sm" weight="semibold" style={{ flex: 1 }}>
+        <Text size="sm" weight="semibold" numberOfLines={2} style={{ flex: 1 }}>
           {label}
         </Text>
-        {href && (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${label}`}
-            onPress={() => router.push(href)}
-            hitSlop={8}
-          >
-            <Icon name="arrow-forward" size={16} tone="muted" />
-          </Pressable>
-        )}
       </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
+      <Text
+        size="3xl"
+        weight="bold"
+        style={{ letterSpacing: -0.6 }}
+        accessibilityLabel={`${label}: ${value}`}
       >
-        <View style={{ gap: 4 }}>
-          <Text size="3xl" weight="bold" style={{ letterSpacing: -0.6 }}>
-            {value}
-          </Text>
-          <ChangeText change={change} invert={invertChange} />
-        </View>
-        <DotColumns
-          columns={columns}
-          rows={7}
-          dot={4}
-          gap={3}
-          accessibilityLabel={`${label} per day`}
-        />
-      </View>
+        {value}
+      </Text>
+      {typeof footer === 'string' ? (
+        <Text size="xs" tone="muted" numberOfLines={2}>
+          {footer}
+        </Text>
+      ) : (
+        footer
+      )}
     </Card>
   );
 }

@@ -23,3 +23,10 @@ export function RequireGuest({ children }: { children: ReactNode }) {
   if (status === 'authenticated') return <Redirect href="/dashboard" />;
   return <>{children}</>;
 }
+
+/** "/" : send people where they belong once the session is known. */
+export function AuthRedirect() {
+  const { status } = useAuth();
+  if (status === 'loading') return <FullScreenLoader label="Checking your session…" />;
+  return <Redirect href={status === 'authenticated' ? '/dashboard' : '/login'} />;
+}

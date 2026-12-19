@@ -1,7 +1,6 @@
 import { supabase } from './supabase';
 
-export type LiveTable =
-  'orders' | 'customers' | 'products' | 'campaigns' | 'integrations' | 'profiles';
+export type LiveTable = 'profiles' | 'sign_in_events';
 
 interface SubscribeOptions {
   /** Unique channel name per subscriber. */

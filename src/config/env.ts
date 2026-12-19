@@ -18,8 +18,8 @@ const missing = [
 export const configError: AppError | null =
   missing.length > 0
     ? new AppError('CONFIG', {
-      message: `Missing ${missing.join(' and ')}. Copy .env.example to .env and fill it in.`,
-    })
+        message: `Missing ${missing.join(' and ')}. Copy .env.example to .env and fill it in.`,
+      })
     : null;
 
 export const env = {

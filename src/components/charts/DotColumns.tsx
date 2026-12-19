@@ -38,9 +38,9 @@ export function DotColumns({
   const size =
     fluid && width > 0
       ? Math.min(
-        dot,
-        (width - gap * (count - columns.length) - columnGap * (columns.length - 1)) / count,
-      )
+          dot,
+          (width - gap * (count - columns.length) - columnGap * (columns.length - 1)) / count,
+        )
       : dot;
 
   return (

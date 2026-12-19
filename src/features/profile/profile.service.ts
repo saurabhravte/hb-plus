@@ -29,10 +29,10 @@ export async function listProfiles(): Promise<Profile[]> {
   return data ?? [];
 }
 
-/** Only full_name and department_id are updatable (column-level GRANT). */
+/** Only full_name is updatable (column-level GRANT). */
 export async function updateMyProfile(
   userId: string,
-  changes: { full_name: string; department_id: number | null },
+  changes: { full_name: string },
 ): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')
@@ -65,14 +65,5 @@ export function subscribeToProfile(
     onChange: (_table, payload) => {
       if (payload.new.id === userId) onUpdate(payload.new as unknown as Profile);
     },
-  });
-}
-
-/** Any change to profiles the user can see (admins: everyone). */
-export function subscribeToProfiles(onChange: () => void): () => void {
-  return subscribeToTables({
-    channel: 'profiles-all',
-    tables: ['profiles'],
-    onChange: () => onChange(),
   });
 }

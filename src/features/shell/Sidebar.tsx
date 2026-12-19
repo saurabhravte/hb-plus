@@ -5,8 +5,16 @@ import {
   View,
   type PressableStateCallbackType,
 } from 'react-native';
-import { router, usePathname, type Href } from 'expo-router';
-import { NAV_SECTION_LABEL, isAdmin, navItemsFor, radius, type NavSection } from '@/core';
+import { router, usePathname } from 'expo-router';
+import {
+  NAV_SECTION_LABEL,
+  ROLE_LABEL,
+  displayName,
+  isAdmin,
+  navItemsFor,
+  radius,
+  type NavSection,
+} from '@/core';
 import { Logo } from '@/components/layout/Logo';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
@@ -18,9 +26,9 @@ import { useAuth } from '@/features/auth/useAuth';
 import { NAV_ICONS } from '@/features/dashboard/nav-icons';
 import { useTheme } from '@/theme/theme-context';
 
-const SECTIONS: NavSection[] = ['main', 'workspace', 'account'];
+const SECTIONS: NavSection[] = ['main', 'account'];
 
-/** Web sidebar: workspace, every section from the shared nav map, user card. */
+/** Web sidebar: workspace, the sections from the shared nav map, user card with log out. */
 export function Sidebar({
   onNavigate,
   onClose,
@@ -60,7 +68,7 @@ export function Sidebar({
         </View>
         <View style={{ flex: 1 }}>
           <Text size="sm" weight="semibold" numberOfLines={1}>
-            HBPLUS Store
+            HBPLUS workspace
           </Text>
           <Text size="xs" tone="muted" numberOfLines={1}>
             {env.allowedDomains.join(', ')}
@@ -85,7 +93,7 @@ export function Sidebar({
                     accessibilityRole="link"
                     accessibilityState={{ selected: active }}
                     onPress={() => {
-                      router.navigate(item.path as Href);
+                      router.navigate(item.path);
                       onNavigate?.();
                     }}
                     style={({ hovered }: PressableStateCallbackType & { hovered?: boolean }) => [
@@ -116,17 +124,17 @@ export function Sidebar({
 
       <View style={[styles.user, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Avatar uri={profile?.avatar_url} name={profile?.full_name ?? profile?.email} size={34} />
+          <Avatar uri={profile?.avatar_url} name={displayName(profile)} size={34} />
           <View style={{ flex: 1 }}>
             <Text size="sm" weight="semibold" numberOfLines={1}>
-              {profile?.full_name ?? profile?.email}
+              {displayName(profile)}
             </Text>
             <Text size="xs" tone="muted" numberOfLines={1}>
               {profile?.email}
             </Text>
           </View>
           <Badge
-            label={isAdmin(profile) ? 'Admin' : 'User'}
+            label={ROLE_LABEL[profile?.role ?? 'user']}
             variant={isAdmin(profile) ? 'soft' : 'secondary'}
           />
         </View>

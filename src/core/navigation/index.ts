@@ -1,18 +1,10 @@
 /**
- * The dashboard's sections, defined once. Web renders them in the sidebar;
- * iOS/Android show the "Store" section as bottom tabs and the rest under More.
+ * The dashboard's sections, defined once. Web shows them in the sidebar;
+ * iOS/Android show them as bottom tabs.
  */
-export type NavId =
-  | 'overview'
-  | 'orders'
-  | 'customers'
-  | 'analytics'
-  | 'campaigns'
-  | 'integrations'
-  | 'team'
-  | 'settings';
+export type NavId = 'overview' | 'users' | 'settings';
 
-export type NavSection = 'main' | 'workspace' | 'account';
+export type NavSection = 'main' | 'account';
 
 export interface NavItem {
   id: NavId;
@@ -20,9 +12,7 @@ export interface NavItem {
   description: string;
   section: NavSection;
   /** Route path (Expo Router). */
-  path: string;
-  /** Shown as a bottom tab on iOS/Android (the rest live under More). */
-  tab?: boolean;
+  path: '/dashboard' | '/users' | '/settings';
   adminOnly?: boolean;
 }
 
@@ -30,76 +20,32 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'overview',
     label: 'Overview',
-    description: 'Key numbers at a glance',
+    description: 'Your account and team activity',
     section: 'main',
     path: '/dashboard',
-    tab: true,
   },
   {
-    id: 'orders',
-    label: 'Orders',
-    description: 'Every order and its status',
-    section: 'main',
-    path: '/orders',
-    tab: true,
-  },
-  {
-    id: 'customers',
-    label: 'Customers',
-    description: 'Who buys and how much',
-    section: 'main',
-    path: '/customers',
-    tab: true,
-  },
-  {
-    id: 'analytics',
-    label: 'Analytics',
-    description: 'Trends, products and regions',
-    section: 'main',
-    path: '/analytics',
-    tab: true,
-  },
-  {
-    id: 'campaigns',
-    label: 'Campaigns',
-    description: 'Marketing campaigns',
-    section: 'workspace',
-    path: '/campaigns',
-  },
-  {
-    id: 'integrations',
-    label: 'Integrations',
-    description: 'Connected tools',
-    section: 'workspace',
-    path: '/integrations',
-  },
-  {
-    id: 'team',
-    label: 'Team',
+    id: 'users',
+    label: 'Users',
     description: 'Members and roles',
-    section: 'workspace',
-    path: '/team',
+    section: 'main',
+    path: '/users',
     adminOnly: true,
   },
   {
     id: 'settings',
     label: 'Settings',
-    description: 'Profile and appearance',
+    description: 'Profile, appearance and log out',
     section: 'account',
     path: '/settings',
   },
 ];
 
 export const NAV_SECTION_LABEL: Record<NavSection, string> = {
-  main: 'Store',
-  workspace: 'Workspace',
+  main: 'Dashboard',
   account: 'Account',
 };
 
 export function navItemsFor(isAdmin: boolean): NavItem[] {
   return NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-}
-
-export function navItem(id: NavId): NavItem {
-  return NAV_ITEMS.find((item) => item.id === id)!;
 }

@@ -1,16 +1,22 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { formatDate, validateProfile } from '@/core';
+import {
+  ROLE_LABEL,
+  formatDateTime,
+  formatNumber,
+  formatDate,
+  providerLabel,
+  validateFullName,
+} from '@/core';
 import { useToast } from '@/components/feedback/toast';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 import { Separator } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/features/auth/useAuth';
 import { DashboardScreen } from '@/features/dashboard/components/DashboardScreen';
-import { useLiveData } from '@/features/dashboard/state/dashboard-context';
-import { ProfileForm } from '@/features/profile/ProfileForm';
 import { updateMyProfile } from '@/features/profile/profile.service';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { ThemePicker } from '@/theme/ThemeControls';
@@ -29,39 +35,39 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <Text size="sm" tone="muted">
         {label}
       </Text>
-      {children}
+      {typeof children === 'string' ? (
+        <Text size="sm" weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
     </View>
   );
 }
 
 export function SettingsScreen() {
   const { profile, setProfile, signOut, isSigningOut } = useAuth();
-  const { departments } = useLiveData();
   const toast = useToast();
   const { isWide } = useResponsiveLayout();
-  const [form, setForm] = useState({
-    fullName: profile?.full_name ?? '',
-    departmentId: profile?.department_id ?? null,
-  });
+  const [fullName, setFullName] = useState(profile?.full_name ?? '');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
+  // Keep the field in step with live profile updates (e.g. saved on another device).
+  const savedName = profile?.full_name ?? '';
+  useEffect(() => setFullName(savedName), [savedName]);
+
   if (!profile) return null;
-  const dirty =
-    form.fullName !== (profile.full_name ?? '') || form.departmentId !== profile.department_id;
+  const dirty = fullName.trim() !== savedName;
 
   const save = async () => {
-    const found = validateProfile(form);
-    setError(found.fullName);
-    if (found.fullName) return;
+    const problem = validateFullName(fullName);
+    setError(problem);
+    if (problem) return;
     setSaving(true);
     try {
-      setProfile(
-        await updateMyProfile(profile.id, {
-          full_name: form.fullName.trim(),
-          department_id: form.departmentId,
-        }),
-      );
+      setProfile(await updateMyProfile(profile.id, { full_name: fullName.trim() }));
       toast.success('Profile saved');
     } catch (err) {
       toast.error(err);
@@ -71,12 +77,23 @@ export function SettingsScreen() {
   };
 
   return (
-    <DashboardScreen title="Settings" subtitle="Profile, appearance and account" back ungated>
+    <DashboardScreen title="Settings" subtitle="Profile, appearance and account" ungated>
       <View style={{ flexDirection: isWide ? 'row' : 'column', gap: 12, alignItems: 'flex-start' }}>
         <View style={{ flex: isWide ? 1 : undefined, width: isWide ? undefined : '100%', gap: 12 }}>
           <Card>
-            <CardHeader title="Profile" description="How teammates see you." />
-            <ProfileForm value={form} error={error} departments={departments} onChange={setForm} />
+            <CardHeader
+              title="Profile"
+              description="Your name comes from Google. Change how it shows here."
+            />
+            <Input
+              label="Full name"
+              value={fullName}
+              autoComplete="name"
+              textContentType="name"
+              error={error}
+              onChangeText={setFullName}
+              onSubmitEditing={() => void save()}
+            />
             <Button
               label="Save changes"
               loading={saving}
@@ -93,27 +110,25 @@ export function SettingsScreen() {
         <View style={{ flex: isWide ? 1 : undefined, width: isWide ? undefined : '100%' }}>
           <Card style={{ gap: 0 }}>
             <CardHeader title="Account" />
-            <Row label="Email">
-              <Text size="sm" weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {profile.email}
-              </Text>
-            </Row>
+            <Row label="Email">{profile.email}</Row>
             <Separator />
             <Row label="Role">
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                {profile.is_demo && <Badge label="Demo" variant="outline" />}
+                {profile.is_demo && <Badge label="Demo" variant="muted" />}
                 <Badge
-                  label={profile.role === 'admin' ? 'Admin' : 'User'}
+                  label={ROLE_LABEL[profile.role]}
                   variant={profile.role === 'admin' ? 'soft' : 'secondary'}
                 />
               </View>
             </Row>
             <Separator />
-            <Row label="Member since">
-              <Text size="sm" weight="semibold">
-                {formatDate(profile.created_at)}
-              </Text>
-            </Row>
+            <Row label="Signs in with">{providerLabel(profile.provider)}</Row>
+            <Separator />
+            <Row label="Sign-ins">{formatNumber(profile.sign_in_count)}</Row>
+            <Separator />
+            <Row label="Last sign-in">{formatDateTime(profile.last_sign_in_at)}</Row>
+            <Separator />
+            <Row label="Member since">{formatDate(profile.created_at)}</Row>
             <Button
               variant="outline"
               icon="log-out-outline"

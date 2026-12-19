@@ -4,23 +4,23 @@ import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useLiveData } from '../state/dashboard-context';
 
-/** Skeleton on first load, retryable ErrorState on failure, otherwise the screen (same as web). */
+/** Skeleton on first load, retryable ErrorState on failure, otherwise the screen. */
 export function DashboardData({ children }: { children: ReactNode }) {
-  const { orders, loading, error, reload } = useLiveData();
+  const { stats, loading, error, reload } = useLiveData();
 
-  if (error && orders.length === 0) {
+  if (error && !stats) {
     return (
       <Card>
         <ErrorState error={error} onRetry={reload} />
       </Card>
     );
   }
-  if (loading && orders.length === 0) {
+  if (loading && !stats) {
     return (
       <>
-        <Skeleton style={{ height: 130 }} />
-        <Skeleton style={{ height: 130 }} />
-        <Skeleton style={{ height: 260 }} />
+        <Skeleton style={{ height: 180 }} />
+        <Skeleton style={{ height: 110 }} />
+        <Skeleton style={{ height: 240 }} />
       </>
     );
   }

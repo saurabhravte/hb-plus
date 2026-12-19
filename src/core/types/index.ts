@@ -1,128 +1,79 @@
 /**
- * Row types, mirroring the Supabase tables and views (see supabase/migrations).
- * Numeric columns arrive from PostgREST as strings; the parse* helpers
- * convert them once, at the edge.
+ * Row types, mirroring the Supabase tables (see supabase/migrations).
+ * Every value comes from the database: nothing here is sample data.
  */
 
 export type AppRole = 'admin' | 'user';
-export type OrderStatus = 'pending' | 'paid' | 'refunded';
-export type CampaignStatus = 'active' | 'paused' | 'scheduled' | 'draft';
+
+/** How an account signs in: Google, or email + password (demo accounts only). */
+export type SignInProvider = 'google' | 'email' | (string & {});
 
 export interface Profile {
   id: string;
   email: string;
   full_name: string | null;
   avatar_url: string | null;
-  department_id: number | null;
+  provider: SignInProvider;
   role: AppRole;
   is_demo: boolean;
+  sign_in_count: number;
   created_at: string;
   last_sign_in_at: string | null;
 }
 
-/** A row of the `order_details` view. */
-export interface Order {
+/** One real sign-in, written by a database trigger. */
+export interface SignInEvent {
   id: number;
-  reference: string;
-  customer_name: string;
-  customer_email: string;
-  product: string;
-  quantity: number;
-  unit_price: number;
-  total: number;
-  status: OrderStatus;
-  country: string;
+  user_id: string;
+  provider: SignInProvider;
   created_at: string;
+  /** Present when an admin lists everyone's sign-ins. */
+  profile?: Pick<Profile, 'full_name' | 'email' | 'avatar_url'> | null;
 }
 
-export interface Country {
-  code: string;
-  name: string;
-  lat: number;
-  lon: number;
+export interface DailyCount {
+  /** YYYY-MM-DD in the time zone the stats were computed for. */
+  date: string;
+  count: number;
 }
 
-export interface Department {
-  id: number;
-  name: string;
-}
-
-export interface Campaign {
-  id: number;
-  name: string;
-  channel: string;
-  status: CampaignStatus;
-  audience: number;
-  conversions: number;
-  starts_on: string;
-}
-
-export interface Integration {
-  key: string;
-  name: string;
-  description: string;
-  connected: boolean;
+/** Team-wide numbers from the `workspace_stats` database function. */
+export interface WorkspaceStats {
+  members: number;
+  admins: number;
+  newMembers7d: number;
+  activeToday: number;
+  signInsToday: number;
+  signIns7d: number;
+  signInsPrev7d: number;
+  daily: DailyCount[];
+  timeZone: string;
+  generatedAt: string;
 }
 
 export const PROFILE_COLUMNS =
-  'id, email, full_name, avatar_url, department_id, role, is_demo, created_at, last_sign_in_at';
-export const ORDER_COLUMNS =
-  'id, reference, customer_name, customer_email, product, quantity, unit_price, total, status, country, created_at';
+  'id, email, full_name, avatar_url, provider, role, is_demo, sign_in_count, created_at, last_sign_in_at';
+export const SIGN_IN_COLUMNS = 'id, user_id, provider, created_at';
 
-export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
-  pending: 'Pending',
-  paid: 'Paid',
-  refunded: 'Refunded',
-};
+export const ROLE_LABEL: Record<AppRole, string> = { admin: 'Admin', user: 'User' };
 
-export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
-  active: 'Active',
-  paused: 'Paused',
-  scheduled: 'Scheduled',
-  draft: 'Draft',
-};
-
-type Row = Record<string, unknown>;
-
-export function parseOrder(row: Row): Order {
-  return {
-    id: Number(row.id),
-    reference: String(row.reference),
-    customer_name: String(row.customer_name),
-    customer_email: String(row.customer_email),
-    product: String(row.product),
-    quantity: Number(row.quantity),
-    unit_price: Number(row.unit_price),
-    total: Number(row.total),
-    status: row.status as OrderStatus,
-    country: String(row.country),
-    created_at: String(row.created_at),
-  };
-}
-
-export function parseCountry(row: Row): Country {
-  return {
-    code: String(row.code),
-    name: String(row.name),
-    lat: Number(row.lat),
-    lon: Number(row.lon),
-  };
-}
-
-export function parseCampaign(row: Row): Campaign {
-  return {
-    id: Number(row.id),
-    name: String(row.name),
-    channel: String(row.channel),
-    status: row.status as CampaignStatus,
-    audience: Number(row.audience),
-    conversions: Number(row.conversions),
-    starts_on: String(row.starts_on),
-  };
+export function providerLabel(provider: SignInProvider | null | undefined): string {
+  if (provider === 'google') return 'Google';
+  if (provider === 'email') return 'Email';
+  return provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : '—';
 }
 
 export const isAdmin = (profile: Pick<Profile, 'role'> | null | undefined): boolean =>
   profile?.role === 'admin';
+
+/** Name to show: the saved name, else the part of the email before "@". */
+export function displayName(
+  profile: Pick<Profile, 'full_name' | 'email'> | null | undefined,
+): string {
+  const name = profile?.full_name?.trim();
+  if (name) return name;
+  return profile?.email.split('@')[0] ?? '';
+}
 
 /** "Jane Doe" -> "Jane"; falls back to the email's local part. */
 export function firstName(
@@ -145,16 +96,10 @@ export function initials(nameOrEmail: string | null | undefined): string {
 export const FULL_NAME_MIN = 2;
 export const FULL_NAME_MAX = 80;
 
-export interface ProfileInput {
-  fullName: string;
-  departmentId: number | null;
-}
-
 /** Same limits as the CHECK constraint on public.profiles.full_name. */
-export function validateProfile(input: ProfileInput): { fullName?: string } {
-  const name = input.fullName.trim();
-  if (name.length < FULL_NAME_MIN) return { fullName: 'Enter your name (at least 2 characters).' };
-  if (name.length > FULL_NAME_MAX)
-    return { fullName: `Keep it under ${FULL_NAME_MAX} characters.` };
-  return {};
+export function validateFullName(value: string): string | undefined {
+  const name = value.trim();
+  if (name.length < FULL_NAME_MIN) return 'Enter your name (at least 2 characters).';
+  if (name.length > FULL_NAME_MAX) return `Keep it under ${FULL_NAME_MAX} characters.`;
+  return undefined;
 }

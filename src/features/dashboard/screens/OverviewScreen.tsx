@@ -1,129 +1,102 @@
-import { useMemo } from 'react';
+import { Children, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
-import {
-  PERIODS,
-  dailySeries,
-  firstName,
-  formatCompactCurrency,
-  formatNumber,
-  formatRelative,
-  isAdmin,
-  summarize,
-  toDotLevels,
-} from '@/core';
-import { Button } from '@/components/ui/Button';
-import { Card, CardHeader } from '@/components/ui/Card';
-import { Segmented } from '@/components/ui/Segmented';
-import { Separator } from '@/components/ui/Skeleton';
+import { firstName, formatNumber, formatRelative, greeting, isAdmin, percentChange } from '@/core';
 import { useAuth } from '@/features/auth/useAuth';
-import { OrderRow } from '@/features/orders/components/OrderRow';
-import { OrdersTable } from '@/features/orders/components/OrdersTable';
-import { useNow } from '@/hooks/useNow';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useNow } from '@/hooks/useNow';
+import { ActivityCard } from '../components/ActivityCard';
+import { ChangeText } from '../components/ChangeText';
 import { DashboardScreen } from '../components/DashboardScreen';
-import { GeographyCard } from '../components/GeographyCard';
-import { RevenueForecastCard } from '../components/RevenueForecastCard';
+import { ProfileCard } from '../components/ProfileCard';
+import { RecentSignIns } from '../components/RecentSignIns';
+import { SessionCard } from '../components/SessionCard';
 import { StatCard } from '../components/StatCard';
 import { useLiveData } from '../state/dashboard-context';
 
+/**
+ * Side by side on wide screens (each child gets a share of the width),
+ * stacked on phones. Cards inside use flexGrow so a row's cards match heights.
+ */
+function Row({
+  wide,
+  weights = [],
+  children,
+}: {
+  wide: boolean;
+  weights?: number[];
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ flexDirection: wide ? 'row' : 'column', gap: 12 }}>
+      {Children.toArray(children).map((child, index) => (
+        <View key={index} style={wide ? { flex: weights[index] ?? 1, minWidth: 0 } : undefined}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? '' : 's'}`;
+
+/** The protected dashboard: your account, team numbers and activity. All from Supabase, live. */
 export function OverviewScreen() {
   const { profile } = useAuth();
-  const { orders, updatedAt, period, setPeriod } = useLiveData();
+  const { stats, recent, updatedAt } = useLiveData();
   const { isWide } = useResponsiveLayout();
-  const now = useNow();
-
-  const { summary, mini } = useMemo(() => {
-    const series = dailySeries(orders, 14);
-    const toColumns = (values: number[]) => toDotLevels(values, 7).map((level) => ({ level }));
-    return {
-      summary: summarize(orders, period),
-      mini: {
-        orders: toColumns(series.map((p) => p.orders)),
-        pending: toColumns(series.map((p) => p.pending)),
-        revenue: toColumns(series.map((p) => p.revenue)),
-      },
-    };
-  }, [orders, period]);
+  const now = useNow(15_000);
 
   return (
     <DashboardScreen
-      title={`Welcome back, ${firstName(profile)}`}
+      title={`${greeting(new Date(now))}, ${firstName(profile)}`}
       subtitle={
-        updatedAt ? `Last updated ${formatRelative(updatedAt, now)}` : 'Loading your store…'
+        updatedAt ? `Updated ${formatRelative(updatedAt, now)}` : 'Your account and team activity'
       }
     >
-      <Segmented
-        label="Period"
-        value={period}
-        onChange={setPeriod}
-        options={PERIODS.map((p) => ({ value: p.value, label: p.label }))}
-      />
+      {stats && (
+        <>
+          <Row wide={isWide} weights={[1.1, 1]}>
+            <ProfileCard />
+            <SessionCard />
+          </Row>
 
-      <View style={{ flexDirection: isWide ? 'row' : 'column', gap: 12 }}>
-        <StatCard
-          label="Orders"
-          icon="bag-handle-outline"
-          value={formatNumber(summary.orders.value)}
-          change={summary.orders.change}
-          columns={mini.orders}
-          href="/orders"
-        />
-        <StatCard
-          label="Pending orders"
-          icon="time-outline"
-          value={formatNumber(summary.pending.value)}
-          change={summary.pending.change}
-          columns={mini.pending}
-          href="/orders"
-          invertChange
-        />
-        <StatCard
-          label="Revenue"
-          icon="cash-outline"
-          value={formatCompactCurrency(summary.revenue.value)}
-          change={summary.revenue.change}
-          columns={mini.revenue}
-          href="/analytics"
-        />
-      </View>
-
-      <View style={{ flexDirection: isWide ? 'row' : 'column', gap: 12 }}>
-        <View style={{ flex: isWide ? 1.6 : undefined }}>
-          <RevenueForecastCard orders={orders} summary={summary} />
-        </View>
-        <View style={{ flex: isWide ? 1 : undefined }}>
-          <GeographyCard />
-        </View>
-      </View>
-
-      <Card style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
-        <View style={{ padding: 16 }}>
-          <CardHeader
-            title="Recent orders"
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                label="View all"
-                onPress={() => router.navigate('/orders')}
+          <Row wide={isWide}>
+            <Row wide>
+              <StatCard
+                label="Team members"
+                icon="people-outline"
+                value={formatNumber(stats.members)}
+                footer={`${plural(stats.admins, 'admin')} · ${formatNumber(stats.newMembers7d)} new this week`}
               />
-            }
-          />
-        </View>
-        {isWide ? (
-          <OrdersTable orders={orders.slice(0, 6)} admin={isAdmin(profile)} />
-        ) : (
-          <View style={{ paddingHorizontal: 16 }}>
-            {orders.slice(0, 5).map((order, index) => (
-              <View key={order.id}>
-                {index > 0 && <Separator />}
-                <OrderRow order={order} />
-              </View>
-            ))}
-          </View>
-        )}
-      </Card>
+              <StatCard
+                label="Active today"
+                icon="pulse-outline"
+                value={formatNumber(stats.activeToday)}
+                footer={`${plural(stats.signInsToday, 'sign-in')} today`}
+              />
+            </Row>
+            <Row wide>
+              <StatCard
+                label="Sign-ins, 7 days"
+                icon="log-in-outline"
+                value={formatNumber(stats.signIns7d)}
+                footer={<ChangeText change={percentChange(stats.signIns7d, stats.signInsPrev7d)} />}
+              />
+              <StatCard
+                label="Your sign-ins"
+                icon="person-outline"
+                value={formatNumber(profile?.sign_in_count ?? 0)}
+                footer="Since you joined"
+              />
+            </Row>
+          </Row>
+
+          <Row wide={isWide} weights={[1.4, 1]}>
+            <ActivityCard stats={stats} />
+            <RecentSignIns events={recent} team={isAdmin(profile)} />
+          </Row>
+        </>
+      )}
     </DashboardScreen>
   );
 }

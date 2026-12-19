@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { Pressable, View } from 'react-native';
 import { radius } from '@/core';
 import { Logo } from '@/components/layout/Logo';
 import { Screen } from '@/components/layout/Screen';
@@ -29,22 +28,13 @@ export function LoginScreen() {
       style={{
         flexDirection: 'row',
         justifyContent: 'space-between',
+        alignItems: 'center',
         paddingVertical: 8,
         paddingLeft: insets.left + gutter,
         paddingRight: insets.right + gutter,
       }}
     >
-      {Platform.OS === 'web' ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="arrow-back"
-          label="Home"
-          onPress={() => router.navigate('/')}
-        />
-      ) : (
-        <View />
-      )}
+      <Logo size={28} />
       <ThemeToggle />
     </View>
   );
@@ -53,7 +43,6 @@ export function LoginScreen() {
     <Screen header={header} centered>
       <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', gap: 20 }}>
         <View style={{ alignItems: 'center', gap: 16 }}>
-          <Logo size={44} showName={false} />
           <View style={{ alignItems: 'center', gap: 6 }}>
             <Text size="2xl" weight="bold">
               Sign in to HBPLUS

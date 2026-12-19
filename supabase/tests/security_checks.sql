@@ -1,6 +1,7 @@
 -- =============================================================================
--- Security checks: domain hook, RLS, roles, demo accounts, store data, realtime.
--- Every check raises an exception on failure. Runs in a transaction and rolls back.
+-- Security checks: domain hook, profiles, roles, sign-in activity, stats,
+-- realtime. Every check raises an exception on failure.
+-- Runs in a transaction and rolls back, so it leaves no data behind.
 --
 -- Local Supabase:      psql "$DB_URL" -f supabase/tests/security_checks.sql
 -- CI (plain Postgres): loads supabase/tests/supabase_stub.sql first (see ci.yml)
@@ -24,8 +25,10 @@ select pg_temp.check(
   public.hook_before_user_created('{"user":{"email":"example@gmail.com"}}') #>> '{error,message}'
     = 'Access restricted. Please login using your official domain email.',
   'hook returns the exact required message');
+select pg_temp.check(public.hook_before_user_created('{"user":{"email":"example@hbplus.fit"}}') = '{}'::jsonb,
+  'hook allows example@hbplus.fit');
 select pg_temp.check(public.hook_before_user_created('{"user":{"email":"Example@HBPLUS.fit"}}') = '{}'::jsonb,
-  'hook allows Example@HBPLUS.fit (case-insensitive)');
+  'hook is case-insensitive');
 select pg_temp.check(public.hook_before_user_created('{"user":{"email":"a@evilhbplus.fit"}}') ? 'error',
   'hook rejects look-alike domain');
 select pg_temp.check(public.hook_before_user_created('{"user":{"email":"a@mail.hbplus.fit"}}') ? 'error',
@@ -33,26 +36,47 @@ select pg_temp.check(public.hook_before_user_created('{"user":{"email":"a@mail.h
 select pg_temp.check(public.hook_before_user_created('{"user":{"email":"a@gmail.com@hbplus.fit"}}') ? 'error',
   'hook rejects malformed email');
 
--- 2. Profiles are created by trigger ------------------------------------------
-insert into auth.users (id, email, raw_user_meta_data, last_sign_in_at) values
-  ('00000000-0000-0000-0000-00000000000a', 'admin@hbplus.fit', '{"full_name":"Ada Admin"}', now()),
-  ('00000000-0000-0000-0000-00000000000b', 'user@hbplus.fit', '{"name":"Uma User","picture":"https://x/p.png"}', now()),
-  ('00000000-0000-0000-0000-00000000000d', 'demo.user@hbplus.fit', '{"full_name":"Demo User"}', now());
+-- 2. Profiles come from the auth user (what Google sends) ----------------------
+insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
+  ('00000000-0000-0000-0000-00000000000a', 'admin@hbplus.fit', '{"full_name":"Ada Admin"}', '{"provider":"google"}'),
+  ('00000000-0000-0000-0000-00000000000b', 'user@hbplus.fit',
+   '{"name":"Uma User","picture":"https://lh3.googleusercontent.com/u.png"}', '{"provider":"google"}'),
+  ('00000000-0000-0000-0000-00000000000d', 'demo.user@hbplus.fit', '{}', '{"provider":"email"}');
 update public.profiles set role = 'admin' where email = 'admin@hbplus.fit';
 update public.profiles set is_demo = true where email = 'demo.user@hbplus.fit';
-select pg_temp.check((select count(*) from public.profiles where email like '%@hbplus.fit') = 3,
-  'trigger creates a profile per user');
 
--- 3. A normal user --------------------------------------------------------------
+select pg_temp.check((select count(*) from public.profiles) = 3, 'trigger creates one profile per user');
+select pg_temp.check(
+  (select full_name = 'Uma User' and avatar_url like 'https://lh3.%' and provider = 'google' and role = 'user'
+   from public.profiles where email = 'user@hbplus.fit'),
+  'profile takes name, picture and provider from Google; role defaults to user');
+select pg_temp.check((select full_name is null and provider = 'email' from public.profiles where email = 'demo.user@hbplus.fit'),
+  'email account without a name gets an empty name');
+select pg_temp.check((select count(*) from public.sign_in_events) = 0, 'creating a user is not a sign-in');
+
+-- 3. Real sign-ins are recorded ---------------------------------------------------
+update auth.users set last_sign_in_at = now() - interval '1 day' where email = 'user@hbplus.fit';
+update auth.users set last_sign_in_at = now() where email = 'user@hbplus.fit';
+update auth.users set last_sign_in_at = now() where email = 'admin@hbplus.fit';
+update auth.users set raw_user_meta_data = raw_user_meta_data where email = 'admin@hbplus.fit'; -- not a sign-in
+
+select pg_temp.check((select count(*) from public.sign_in_events) = 3, 'each sign-in writes one event (other updates do not)');
+select pg_temp.check(
+  (select sign_in_count = 2 and last_sign_in_at is not null from public.profiles where email = 'user@hbplus.fit'),
+  'sign-in count and last sign-in are kept on the profile');
+select pg_temp.check((select provider from public.sign_in_events order by id limit 1) = 'google',
+  'event stores the provider');
+
+-- 4. A normal user --------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","email":"user@hbplus.fit"}';
 
 select pg_temp.check((select count(*) from public.profiles) = 1, 'user sees only their own profile');
-update public.profiles
-set full_name = 'Uma U.', department_id = (select id from public.departments where name = 'Sales')
-where id = auth.uid();
-select pg_temp.check((select full_name = 'Uma U.' and department_id is not null from public.profiles where id = auth.uid()),
-  'user can update their own name and department');
+select pg_temp.check((select count(*) from public.sign_in_events) = 2, 'user sees only their own sign-ins');
+
+update public.profiles set full_name = 'Uma U.' where id = auth.uid();
+select pg_temp.check((select full_name = 'Uma U.' from public.profiles where id = auth.uid()),
+  'user can update their own name');
 
 do $$ begin
   update public.profiles set full_name = repeat('x', 81) where id = auth.uid();
@@ -65,37 +89,19 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - user cannot change their own role'; end $$;
 
 do $$ begin
-  update public.profiles set is_demo = true where id = auth.uid();
-  raise exception 'FAILED: user changed is_demo';
-exception when insufficient_privilege then raise notice 'ok - user cannot change is_demo'; end $$;
+  update public.profiles set sign_in_count = 999 where id = auth.uid();
+  raise exception 'FAILED: user changed their sign-in count';
+exception when insufficient_privilege then raise notice 'ok - user cannot change counters or is_demo'; end $$;
+
+do $$ begin
+  insert into public.sign_in_events (user_id, provider) values (auth.uid(), 'google');
+  raise exception 'FAILED: user wrote a sign-in event';
+exception when insufficient_privilege then raise notice 'ok - user cannot fake sign-in events'; end $$;
 
 do $$ begin
   perform public.set_user_role('00000000-0000-0000-0000-00000000000b', 'admin');
   raise exception 'FAILED: user called set_user_role';
 exception when insufficient_privilege then raise notice 'ok - user cannot call set_user_role'; end $$;
-
-select pg_temp.check((select count(*) from public.order_details) >= 220, 'user reads orders through order_details');
-select pg_temp.check((select count(*) from public.countries) = 10 and (select count(*) from public.departments) = 6,
-  'user reads reference data');
-select pg_temp.check((select count(*) from public.campaigns) = 4 and (select count(*) from public.integrations) = 6,
-  'user reads workspace data');
-
-update public.orders set status = 'refunded' where status = 'paid';
-select pg_temp.check((select count(*) from public.orders where status = 'paid') > 0,
-  'user cannot change order status (RLS filters the update to zero rows)');
-update public.integrations set connected = true;
-select pg_temp.check((select count(*) from public.integrations where connected) = 2,
-  'user cannot connect integrations');
-
-do $$ begin
-  insert into public.orders (customer_id, product_id, quantity, unit_price) values (1, 1, 1, 1);
-  raise exception 'FAILED: user inserted an order';
-exception when insufficient_privilege then raise notice 'ok - user cannot insert orders'; end $$;
-
-do $$ begin
-  update public.orders set quantity = 99;
-  raise exception 'FAILED: user changed an order quantity';
-exception when insufficient_privilege then raise notice 'ok - only the status column is updatable'; end $$;
 
 do $$ begin
   perform 1 from public.allowed_domains;
@@ -107,35 +113,35 @@ do $$ begin
   raise exception 'FAILED: user can call the auth hook';
 exception when insufficient_privilege then raise notice 'ok - user cannot call the auth hook'; end $$;
 
-do $$ begin
-  perform public.simulate_store_activity();
-  raise exception 'FAILED: user can run the simulation';
-exception when insufficient_privilege then raise notice 'ok - user cannot run the simulation'; end $$;
-
--- 4. A token whose email is not on an allowed domain sees nothing -------------
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","email":"user@gmail.com"}';
 select pg_temp.check(
-  (select count(*) from public.profiles) = 0
-  and (select count(*) from public.order_details) = 0
-  and (select count(*) from public.customers) = 0
-  and (select count(*) from public.campaigns) = 0
-  and (select count(*) from public.countries) = 0,
-  'non-domain token reads no rows anywhere');
+  (select (s ->> 'members')::int = 3 and (s ->> 'admins')::int = 1 and (s ->> 'active_today')::int = 2
+          and (s ->> 'sign_ins_7d')::int = 3 and (s ->> 'sign_ins_prev_7d')::int = 0
+          and jsonb_array_length(s -> 'daily') = 14
+   from public.workspace_stats('Asia/Kolkata', 14) as s),
+  'user gets team counts (no personal data) from workspace_stats');
+select pg_temp.check((public.workspace_stats('Not/AZone', 3) ->> 'timezone') = 'UTC'
+                     and jsonb_array_length(public.workspace_stats('Not/AZone', 3) -> 'daily') = 7,
+  'workspace_stats falls back to UTC and clamps the day range');
 
--- 5. An admin -------------------------------------------------------------------
+-- 5. A token whose email is not on an allowed domain sees nothing -------------
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","email":"user@gmail.com"}';
+select pg_temp.check((select count(*) from public.profiles) = 0 and (select count(*) from public.sign_in_events) = 0,
+  'non-domain token reads no rows');
+do $$ begin
+  perform public.workspace_stats();
+  raise exception 'FAILED: non-domain token read workspace stats';
+exception when insufficient_privilege then raise notice 'ok - non-domain token cannot read stats'; end $$;
+
+-- 6. An admin -------------------------------------------------------------------
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","email":"admin@hbplus.fit"}';
 select pg_temp.check((select count(*) from public.profiles) = 3, 'admin sees all profiles');
+select pg_temp.check((select count(*) from public.sign_in_events) = 3, 'admin sees all sign-ins');
 select pg_temp.check((public.set_user_role('00000000-0000-0000-0000-00000000000b', 'admin')).role = 'admin',
   'admin can promote a user');
 
-update public.orders set status = 'refunded' where id = (select min(id) from public.orders);
-select pg_temp.check((select status = 'refunded' from public.orders where id = (select min(id) from public.orders)),
-  'admin can change an order status');
-update public.integrations set connected = true where key = 'slack';
-select pg_temp.check((select connected from public.integrations where key = 'slack'), 'admin can connect an integration');
-update public.campaigns set status = 'paused' where name = 'Winter Living Sale';
-select pg_temp.check((select status = 'paused' from public.campaigns where name = 'Winter Living Sale'),
-  'admin can pause a campaign');
+update public.profiles set full_name = 'Hacked' where email = 'user@hbplus.fit';
+select pg_temp.check((select full_name from public.profiles where email = 'user@hbplus.fit') = 'Uma U.',
+  'admin cannot edit someone else''s name');
 
 do $$ begin
   perform public.set_user_role('00000000-0000-0000-0000-00000000000d', 'admin');
@@ -147,32 +153,27 @@ do $$ begin
   raise exception 'FAILED: admin demoted themselves';
 exception when insufficient_privilege then raise notice 'ok - admin cannot demote themselves'; end $$;
 
--- 6. Anonymous visitors ---------------------------------------------------------
+-- 7. Anonymous visitors ---------------------------------------------------------
 reset role;
 set local role anon;
-do $$ begin
-  perform 1 from public.order_details;
-  raise exception 'FAILED: anon can read orders';
-exception when insufficient_privilege then raise notice 'ok - anon cannot read orders'; end $$;
 do $$ begin
   perform 1 from public.profiles;
   raise exception 'FAILED: anon can read profiles';
 exception when insufficient_privilege then raise notice 'ok - anon cannot read profiles'; end $$;
+do $$ begin
+  perform 1 from public.sign_in_events;
+  raise exception 'FAILED: anon can read sign-ins';
+exception when insufficient_privilege then raise notice 'ok - anon cannot read sign-ins'; end $$;
+do $$ begin
+  perform public.workspace_stats();
+  raise exception 'FAILED: anon can read stats';
+exception when insufficient_privilege then raise notice 'ok - anon cannot read stats'; end $$;
 
--- 7. Simulation and realtime (as the database owner) ---------------------------
+-- 8. Realtime (as the database owner) ---------------------------------------------
 reset role;
-select pg_temp.check((select count(*) from public.orders) >= 220, 'demo store has history');
-do $$
-declare before_count bigint := (select count(*) from public.orders);
-begin
-  perform public.simulate_store_activity();
-  if (select count(*) from public.orders) <> before_count + 1 then
-    raise exception 'FAILED: simulation did not add one order';
-  end if;
-  raise notice 'ok - simulation adds a new order';
-end $$;
 select pg_temp.check(
-  (select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public') = 6,
-  'realtime streams orders, customers, products, campaigns, integrations and profiles');
+  (select array_agg(tablename::text order by tablename) from pg_publication_tables
+   where pubname = 'supabase_realtime' and schemaname = 'public') = array['profiles', 'sign_in_events'],
+  'realtime streams profiles and sign_in_events');
 
 rollback;

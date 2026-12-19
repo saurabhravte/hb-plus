@@ -1,3 +1,3 @@
 -- Runs after migrations on `supabase db reset` (local development only).
--- The demo store data lives in migrations/…_demo_store.sql so the hosted project has it too.
+-- There is no sample data: every row comes from real sign-ins.
 -- Demo accounts: run `bun run demo:users` (needs SUPABASE_SECRET_KEY in .env).
