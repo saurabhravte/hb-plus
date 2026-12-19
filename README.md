@@ -6,10 +6,12 @@ A cross-platform app built with **React Native + React Native for Web (Expo)**. 
 
 After signing in, users reach a protected **Dashboard** with their profile, session security, team activity and (for admins) user management. **Every number comes from real sign-ins stored in Supabase.** There is no sample or hard-coded data, and screens update live.
 
-|                  |                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Live web app** | `https://<your-site>.netlify.app`                                                                               |
-| **Stack**        | Expo SDK 58 · Expo Router · React Native 0.88 + React Native for Web · TypeScript (strict) · Supabase (Auth, Postgres, Realtime) · bun |
+|                          |                                                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Live web app**         | `https://hbplus-saurabh.netlify.app/`                                                                                                  |
+| **App apk file**         | `https://drive.google.com/file/d/1azZAAdkJisrgtkV1ENOCx0PdrdJGGeae/view?usp=sharing`                                                   |
+| **APK (if link fails)**  | `https://expo.dev/accounts/saurabhravte/projects/hbplus-auth/builds/879dde8c-30f6-4f36-9fc4-dd471ba6aeeb`                              |
+| **Stack**                | Expo SDK 58 · Expo Router · React Native 0.88 + React Native for Web · TypeScript (strict) · Supabase (Auth, Postgres, Realtime) · bun |
 
 ## Demo access (for reviewers)
 
@@ -294,12 +296,6 @@ bun run ios        # iOS simulator (Expo Go, Mac only)
 
 bun run typecheck && bun test && bun run format:check
 ```
-
-## Deploy (Netlify)
-
-1. **Import the repo on Netlify.** `netlify.toml` already sets the bun build (`expo export --platform web`), the `dist` folder, the redirect that makes `/dashboard` work on refresh, and the security headers.
-2. **Add the environment variables** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_ALLOWED_DOMAINS=hbplus.fit`, then deploy.
-3. **Update Supabase → URL Configuration.** Set the Site URL to `https://<site>.netlify.app` and add `https://<site>.netlify.app/auth/callback` to Redirect URLs.
 
 > Free Supabase projects pause after about a week without activity. Open the app before you submit.
 

@@ -2,6 +2,14 @@
   "name": "hb-plus",
   "version": "1.0.0",
   "main": "expo-router/entry",
+  "author": {
+    "name": "Saurabh Ravte",
+    "email": "saurabh.ravte@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saurabhravte/hb-plus.git"
+  },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@expo/vector-icons": "^15.0.2",
